@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Admin Panel — ShopZone</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="navbar-brand">Shop<span>Zone</span> <small style="font-size:0.7rem;color:var(--text-muted);margin-left:8px;">Admin Panel</small></div>
+  <div class="navbar-right">
+    <div class="user-badge" id="userBadge">Loading... <span class="role-tag">admin</span></div>
+    <button class="btn btn-danger btn-sm" onclick="logout()">Logout</button>
+  </div>
+</nav>
+
+<!-- Page -->
+<div class="page-container">
+
+  <!-- Stats -->
+  <div class="page-header">
+    <h1>Dashboard</h1>
+    <p>Manage products, orders, and users.</p>
+  </div>
+
+  <div class="stats-grid" id="statsGrid">
+    <div class="stat-card"><div class="stat-icon">📦</div><div class="stat-info"><div class="value" id="statProducts">-</div><div class="label">Total Products</div></div></div>
+    <div class="stat-card"><div class="stat-icon">🛒</div><div class="stat-info"><div class="value" id="statOrders">-</div><div class="label">Total Orders</div></div></div>
+    <div class="stat-card"><div class="stat-icon">👥</div><div class="stat-info"><div class="value" id="statUsers">-</div><div class="label">Registered Users</div></div></div>
+    <div class="stat-card"><div class="stat-icon">💰</div><div class="stat-info"><div class="value" id="statValue">-</div><div class="label">Inventory Value</div></div></div>
+  </div>
+
+  <!-- Products Table -->
+  <div class="card" style="margin-bottom:32px;">
+    <div class="card-header">
+      <h2>Products</h2>
+      <button class="btn btn-primary btn-sm" onclick="openAddModal()">+ Add Product</button>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="productsTable"><tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Loading...</td></tr></tbody>
+    </table>
+  </div>
+
+  <!-- Orders Table -->
+  <div class="card" style="margin-bottom:32px;">
+    <div class="card-header">
+      <h2>All Orders</h2>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Order ID</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th><th>Date</th><th>Action</th></tr>
+      </thead>
+      <tbody id="ordersTable"><tr><td colspan="7" style="text-align:center;color:var(--text-muted)">Loading...</td></tr></tbody>
+    </table>
+  </div>
+
+  <!-- Users Table -->
+  <div class="card">
+    <div class="card-header">
+      <h2>Users</h2>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th><th>Action</th></tr>
+      </thead>
+      <tbody id="usersTable"><tr><td colspan="5" style="text-align:center;color:var(--text-muted)">Loading...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Add/Edit Product Modal -->
+<div class="modal-overlay" id="productModal">
+  <div class="modal">
+    <h2 id="modalTitle">Add Product</h2>
+    <input type="hidden" id="editProductId" />
+    <div class="form-group"><label>Name</label><input type="text" id="pName" placeholder="Product name" /></div>
+    <div class="form-group"><label>Price ($)</label><input type="number" id="pPrice" placeholder="0.00" step="0.01" /></div>
+    <div class="form-group"><label>Category</label><input type="text" id="pCategory" placeholder="Electronics, Sports..." /></div>
+    <div class="form-group"><label>Stock</label><input type="number" id="pStock" placeholder="0" /></div>
+    <div class="form-group"><label>Description</label><input type="text" id="pDesc" placeholder="Short description" /></div>
+    <div class="alert alert-error" id="modalError"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveProduct()">Save Product</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const AUTH_API  = 'http://localhost:3000';
+  const PROD_API  = 'http://localhost:4000';
+
+  // ─── Auth Guard ─────────────────────────────────────────────────────
+  const token = localStorage.getItem('token');
+  const user  = JSON.parse(localStorage.getItem('user') || 'null');
+  if (!token || !user || user.role !== 'admin') {
+    window.location.href = 'index.html';
+  }
+  document.getElementById('userBadge').innerHTML = `${user.name} <span class="role-tag">admin</span>`;
+
+  function authHeaders() {
+    return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
+  }
+
+  function logout() {
+    localStorage.clear();
+    window.location.href = 'index.html';
+  }
+
+  // ─── Load All Data ───────────────────────────────────────────────────
+  async function loadAll() {
+    await Promise.all([loadProducts(), loadOrders(), loadUsers(), loadStats()]);
+  }
+
+  // ─── Products ────────────────────────────────────────────────────────
+  let productsCache = [];
+
+  async function loadProducts() {
+    const res  = await fetch(`${PROD_API}/api/products`);
+    const data = await res.json();
+    productsCache = data;
+
+    const tbody = document.getElementById('productsTable');
+    if (!data.length) { tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">No products yet.</td></tr>'; return; }
+
+    tbody.innerHTML = data.map(p => `
+      <tr>
+        <td><strong>${p.name}</strong></td>
+        <td>${p.category}</td>
+        <td>$${Number(p.price).toFixed(2)}</td>
+        <td>${p.stock}</td>
+        <td style="display:flex;gap:8px;">
+          <button class="btn btn-warning btn-sm" onclick="openEditModal('${p.id}')">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')">Delete</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  // ─── Stats ───────────────────────────────────────────────────────────
+  async function loadStats() {
+    const res  = await fetch(`${PROD_API}/api/products/stats`);
+    const data = await res.json();
+    document.getElementById('statProducts').textContent = data.totalProducts;
+    document.getElementById('statValue').textContent    = `$${data.totalValue}`;
+  }
+
+  // ─── Orders ──────────────────────────────────────────────────────────
+  async function loadOrders() {
+    const res  = await fetch(`${PROD_API}/api/orders`, { headers: authHeaders() });
+    const data = await res.json();
+    document.getElementById('statOrders').textContent = Array.isArray(data) ? data.length : 0;
+
+    const tbody = document.getElementById('ordersTable');
+    if (!data.length) { tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted)">No orders yet.</td></tr>'; return; }
+
+    tbody.innerHTML = data.map(o => `
+      <tr>
+        <td><code>#${o.id.slice(-6)}</code></td>
+        <td>${o.userName}<br><small style="color:var(--text-muted)">${o.userEmail}</small></td>
+        <td>${o.items.length} item(s)</td>
+        <td><strong>$${o.total}</strong></td>
+        <td><span class="badge badge-${o.status}">${o.status}</span></td>
+        <td>${new Date(o.createdAt).toLocaleDateString()}</td>
+        <td>
+          <select onchange="updateStatus('${o.id}', this.value)" style="padding:4px 8px;border-radius:8px;border:1px solid var(--border);font-size:0.85rem;">
+            ${['pending','processing','shipped','delivered','cancelled'].map(s =>
+              `<option value="${s}" ${o.status===s?'selected':''}>${s}</option>`
+            ).join('')}
+          </select>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  // ─── Users ───────────────────────────────────────────────────────────
+  async function loadUsers() {
+    const res  = await fetch(`${AUTH_API}/auth/users`, { headers: authHeaders() });
+    const data = await res.json();
+    document.getElementById('statUsers').textContent = Array.isArray(data) ? data.length : 0;
+
+    const tbody = document.getElementById('usersTable');
+    if (!data.length) { tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">No users yet.</td></tr>'; return; }
+
+    tbody.innerHTML = data.map(u => `
+      <tr>
+        <td>${u.name}</td>
+        <td>${u.email}</td>
+        <td><span class="badge" style="background:${u.role==='admin'?'#e0e7ff':'#dcfce7'};color:${u.role==='admin'?'#3730a3':'#166534'}">${u.role}</span></td>
+        <td>${new Date(u.createdAt).toLocaleDateString()}</td>
+        <td>
+          ${u.role !== 'admin' ? `<button class="btn btn-primary btn-sm" onclick="promoteUser('${u.email}')">Promote</button>` : '<span style="color:var(--text-muted);font-size:0.85rem;">Admin</span>'}
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  // ─── Promote User ─────────────────────────────────────────────────────
+  async function promoteUser(email) {
+    if (!confirm(`Promote ${email} to admin?`)) return;
+    const res = await fetch(`${AUTH_API}/auth/promote/${email}`, { method: 'PATCH', headers: authHeaders() });
+    if (res.ok) loadUsers();
+  }
+
+  // ─── Update Order Status ──────────────────────────────────────────────
+  async function updateStatus(id, status) {
+    await fetch(`${PROD_API}/api/orders/${id}/status`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: JSON.stringify({ status }),
+    });
+    loadOrders();
+  }
+
+  // ─── Delete Product ───────────────────────────────────────────────────
+  async function deleteProduct(id) {
+    if (!confirm('Delete this product?')) return;
+    await fetch(`${PROD_API}/api/products/${id}`, { method: 'DELETE', headers: authHeaders() });
+    loadAll();
+  }
+
+  // ─── Modal ────────────────────────────────────────────────────────────
+  function openAddModal() {
+    document.getElementById('modalTitle').textContent = 'Add Product';
+    document.getElementById('editProductId').value = '';
+    ['pName','pPrice','pCategory','pStock','pDesc'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('modalError').classList.remove('show');
+    document.getElementById('productModal').classList.add('open');
+  }
+
+  function openEditModal(id) {
+    const p = productsCache.find(x => x.id === id);
+    if (!p) return;
+    document.getElementById('modalTitle').textContent = 'Edit Product';
+    document.getElementById('editProductId').value = p.id;
+    document.getElementById('pName').value     = p.name;
+    document.getElementById('pPrice').value    = p.price;
+    document.getElementById('pCategory').value = p.category;
+    document.getElementById('pStock').value    = p.stock;
+    document.getElementById('pDesc').value     = p.description;
+    document.getElementById('modalError').classList.remove('show');
+    document.getElementById('productModal').classList.add('open');
+  }
+
+  function closeModal() { document.getElementById('productModal').classList.remove('open'); }
+
+  async function saveProduct() {
+    const id    = document.getElementById('editProductId').value;
+    const body  = {
+      name:        document.getElementById('pName').value.trim(),
+      price:       document.getElementById('pPrice').value,
+      category:    document.getElementById('pCategory').value.trim(),
+      stock:       document.getElementById('pStock').value,
+      description: document.getElementById('pDesc').value.trim(),
+    };
+
+    const errEl = document.getElementById('modalError');
+
+    if (!body.name || !body.price) {
+      errEl.textContent = 'Name and price are required.';
+      errEl.classList.add('show');
+      return;
+    }
+
+    const url    = id ? `${PROD_API}/api/products/${id}` : `${PROD_API}/api/products`;
+    const method = id ? 'PUT' : 'POST';
+
+    const res  = await fetch(url, { method, headers: authHeaders(), body: JSON.stringify(body) });
+    const data = await res.json();
+
+    if (!res.ok) {
+      errEl.textContent = data.error || 'Failed to save product.';
+      errEl.classList.add('show');
+      return;
+    }
+
+    closeModal();
+    loadAll();
+  }
+
+  loadAll();
+</script>
+
+</body>
+</html>

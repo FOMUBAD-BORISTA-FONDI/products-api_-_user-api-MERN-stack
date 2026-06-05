@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Sign Up — ShopZone</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<div class="auth-wrapper">
+  <div class="auth-brand">
+    <div class="brand-icon">🛍️</div>
+    <h1>ShopZone</h1>
+    <p>Join thousands of shoppers. Create your account and start exploring amazing products today.</p>
+  </div>
+
+  <div class="auth-form-side">
+    <div class="auth-card">
+      <h2>Create account</h2>
+      <p class="subtitle">Fill in the form to get started</p>
+
+      <div class="alert alert-error" id="errorAlert"></div>
+      <div class="alert alert-success" id="successAlert"></div>
+
+      <div class="form-group">
+        <label for="name">Full name</label>
+        <input type="text" id="name" placeholder="John Doe" />
+      </div>
+
+      <div class="form-group">
+        <label for="email">Email address</label>
+        <input type="email" id="email" placeholder="you@example.com" />
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="At least 6 characters" />
+      </div>
+
+      <div class="form-group">
+        <label for="confirm">Confirm password</label>
+        <input type="password" id="confirm" placeholder="••••••••" />
+      </div>
+
+      <button class="btn btn-primary" id="signupBtn" onclick="handleSignup()">
+        Create Account
+      </button>
+
+      <div class="auth-switch">
+        Already have an account? <a href="index.html">Sign in</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const AUTH_API = 'http://localhost:3000';
+
+  function showError(msg) {
+    const el = document.getElementById('errorAlert');
+    el.textContent = msg;
+    el.classList.add('show');
+    document.getElementById('successAlert').classList.remove('show');
+  }
+
+  function showSuccess(msg) {
+    const el = document.getElementById('successAlert');
+    el.textContent = msg;
+    el.classList.add('show');
+    document.getElementById('errorAlert').classList.remove('show');
+  }
+
+  async function handleSignup() {
+    const name = document.getElementById('name').value.trim();
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const confirm = document.getElementById('confirm').value;
+    const btn = document.getElementById('signupBtn');
+
+    if (!name || !email || !password || !confirm) return showError('Please fill in all fields.');
+    if (password !== confirm) return showError('Passwords do not match.');
+    if (password.length < 6) return showError('Password must be at least 6 characters.');
+
+    btn.textContent = 'Creating account...';
+    btn.disabled = true;
+
+    try {
+      const res = await fetch(`${AUTH_API}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        const msg = data.errors ? data.errors.map(e => e.message).join(', ') : data.error;
+        showError(msg || 'Registration failed.');
+        return;
+      }
+
+      showSuccess('Account created! Redirecting to login...');
+      setTimeout(() => { window.location.href = 'index.html'; }, 1200);
+
+    } catch (err) {
+      showError('Cannot connect to server. Make sure auth-api is running.');
+    } finally {
+      btn.textContent = 'Create Account';
+      btn.disabled = false;
+    }
+  }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') handleSignup(); });
+</script>
+
+</body>
+</html>
